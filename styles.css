@@ -231,3 +231,12 @@ details.filters .filters-body { padding: 0 16px 14px; }
 @media (min-width: 560px) {
   .kpi b { font-size: 34px; }
 }
+
+/* ---------- v1.1: cantidad y equipo adicional ---------- */
+.hint { font-size: 13px; color: var(--muted); margin: 6px 0 0; }
+.field-qty label { font-size: 15px; letter-spacing: .02em; color: var(--red-dark); }
+.field-qty .stepper input { font-size: 20px; }
+.equipo-row { border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin-bottom: 12px; background: #fafbfc; }
+.equipo-row .field { margin-bottom: 10px; }
+.eq-list li { padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 16px; }
+.eq-list li:last-child { border-bottom: 0; }

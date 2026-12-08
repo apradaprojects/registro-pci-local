@@ -2,13 +2,15 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '1.0.0';
+  const APP_VERSION = '1.1.0';
   const BACKUP_FORMAT = 'registro-pci-local-backup';
   const BACKUP_VERSION = 1;
 
   const TIPOS_NEGOCIO = ['Restaurante', 'Bar', 'Hotel', 'Comercio', 'Taller', 'Oficina', 'Nave industrial', 'Supermercado', 'Otros'];
   const TIPOS_EXT = ['Polvo ABC', 'CO₂', 'Agua', 'Espuma', 'Otros'];
   const CAPACIDADES = ['1 kg', '2 kg', '5 kg', '6 kg', '9 kg', '12 kg', 'Otros'];
+  const TIPOS_EQUIPO = ['BIE 25 mm', 'BIE 45 mm', 'Rociadores automáticos', 'Extinción automática en cocina', 'Manta ignífuga',
+    'Detección automática de incendios', 'Pulsadores y alarma', 'Hidrante', 'Columna seca', 'Alumbrado de emergencia', 'Señalización', 'Otros'];
   const LOCALIDADES_BASE = ['Vera', 'Garrucha', 'Mojácar', 'Cuevas del Almanzora', 'Turre', 'Los Gallardos', 'Antas', 'Bédar', 'Carboneras', 'Huércal-Overa', 'Pulpí', 'Zurgena', 'Sorbas', 'Palomares', 'Villaricos'];
   const EFICACIAS_BASE = ['8A 34B', '13A 89B C', '21A 113B C', '27A 183B C', '34A 233B C', '43A 233B C', '55A 233B C', '34B', '70B', '89B', '113B'];
 
@@ -53,6 +55,17 @@
   }
   function clean(s) { return String(s == null ? '' : s).trim(); }
   function plural(n, s, p) { return n + ' ' + (n === 1 ? s : p); }
+  /* Unidades detalladas por modelo. */
+  function detalladas(exts) { return (exts || []).reduce((s, x) => s + qty(x), 0); }
+  /* CANTIDAD anotada a mano para el establecimiento (null si no se anotó). */
+  function cantidadAnotada(e) {
+    const n = parseInt(e && e.cantidadExtintores, 10);
+    return Number.isFinite(n) && n >= 0 ? n : null;
+  }
+  /* Total de extintores del establecimiento: la CANTIDAD anotada o lo detallado, lo que sea mayor. */
+  function totalExtEst(e, exts) { return Math.max(detalladas(exts), cantidadAnotada(e) || 0); }
+  function equiposDe(e) { return Array.isArray(e && e.equipos) ? e.equipos.filter((q) => q && (q.tipo || q.observaciones)) : []; }
+  function equiposTexto(e) { return equiposDe(e).map((q) => `${qty(q)}× ${q.tipo || 'Equipo'}${q.observaciones ? ` (${q.observaciones})` : ''}`).join('; '); }
 
   function toast(msg, ms = 2600) {
     const t = document.getElementById('toast');
@@ -379,7 +392,7 @@
   async function vHome() {
     setHeader('Registro PCI Local'); setNav('inicio');
     const data = await loadAll();
-    const totalExt = data.exts.reduce((s, x) => s + qty(x), 0);
+    const totalExt = data.ests.reduce((s, e) => s + totalExtEst(e, data.byEst.get(e.id)), 0);
     const ultimos = sortEsts(data.ests).slice(0, 5);
     const last = localStorage.getItem('ultimaCopia');
     let aviso = '';
@@ -404,7 +417,8 @@
   }
 
   function estItem(e, exts, matchHtml) {
-    const n = exts.reduce((s, x) => s + qty(x), 0);
+    const n = totalExtEst(e, exts);
+    const eqTxt = equiposDe(e).map((q) => `${qty(q)}× ${q.tipo || 'Equipo'}`).join(', ');
     const sub = [e.tipo, e.localidad, fmtFecha(e.fechaVisita)].filter(Boolean).map(esc).join(' · ');
     const emp = empresasDe(e, exts).join(', ');
     return `<li><a class="item" href="#/est/${e.id}" data-est="${esc(e.id)}">
@@ -413,6 +427,7 @@
           <div class="item-title">${esc(e.nombre || 'Sin nombre')}</div>
           <div class="item-sub">${sub || 'Sin datos'}</div>
           ${emp ? `<div class="item-sub">Empresa: ${esc(emp)}</div>` : ''}
+          ${eqTxt ? `<div class="item-sub">Equipo adicional: ${esc(eqTxt)}</div>` : ''}
         </div>
         ${n ? `<span class="badge">${plural(n, 'extintor', 'extintores')}</span>` : '<span class="badge badge-warn">Sin extintores</span>'}
       </div>
@@ -421,7 +436,7 @@
   }
 
   /* ---------- Formulario de establecimiento ---------- */
-  async function vEstForm(id) {
+  async function vEstForm(id, focoEquipo) {
     setNav(id ? 'datos' : 'inicio');
     const data = await loadAll();
     let e = id ? await DB.get('establecimientos', id) : null;
@@ -440,6 +455,15 @@
         <div class="card">
           ${textField('nombre', 'Nombre del establecimiento', e.nombre)}
           ${selectOther('tipo', 'Tipo de negocio', TIPOS_NEGOCIO, e.tipo)}
+          <div class="field field-qty">
+            <label for="f-cantidadExtintores">CANTIDAD de extintores</label>
+            <div class="stepper">
+              <button type="button" id="cant-minus" aria-label="Restar">−</button>
+              <input type="number" id="f-cantidadExtintores" min="0" step="1" inputmode="numeric" placeholder="—" value="${cantidadAnotada(e) == null ? '' : cantidadAnotada(e)}">
+              <button type="button" id="cant-plus" aria-label="Sumar">＋</button>
+            </div>
+            <div class="hint">Total que hay en el local. Los modelos se detallan después en «Añadir extintor».</div>
+          </div>
           ${textField('direccion', 'Dirección o ubicación', e.direccion)}
           ${textField('localidad', 'Localidad', e.localidad, { list: localidades })}
           <div class="field">
@@ -456,6 +480,11 @@
           ${textField('empresa', 'Empresa suministradora o mantenedora', e.empresa, { list: empresas })}
           ${areaField('observaciones', 'Observaciones generales', e.observaciones)}
         </div>
+        <div class="card" id="card-equipos"><h2>Equipo adicional</h2>
+          <p class="hint" style="margin-top:0">Otros sistemas de protección contra incendios: BIE, rociadores, extinción en cocina, mantas…</p>
+          <div id="equipos"></div>
+          <button type="button" class="btn btn-light" id="btn-add-equipo">＋ Añadir equipo adicional</button>
+        </div>
         <div class="card"><h2>Fotografías del establecimiento</h2><div id="photo-field"></div></div>
         <div class="form-actions">
           <button type="submit" class="btn btn-primary" id="btn-guardar">Guardar</button>
@@ -466,6 +495,53 @@
     wireSelectOther(form);
     const pf = photoField($('#photo-field'), fotos);
     form.addEventListener('input', () => { state.dirty = true; });
+
+    const cantIn = $('#f-cantidadExtintores');
+    $('#cant-minus').onclick = () => { const v = parseInt(cantIn.value, 10); cantIn.value = Number.isFinite(v) && v > 0 ? v - 1 : ''; state.dirty = true; };
+    $('#cant-plus').onclick = () => { const v = parseInt(cantIn.value, 10); cantIn.value = Number.isFinite(v) ? v + 1 : 1; state.dirty = true; };
+
+    const eqBox = $('#equipos');
+    function equipoRow(q) {
+      const div = document.createElement('div');
+      div.className = 'equipo-row';
+      div.dataset.id = q.id || uid();
+      const v = clean(q.tipo);
+      const inList = !v || TIPOS_EQUIPO.includes(v);
+      const sel = inList ? v : 'Otros';
+      div.innerHTML = `
+        <div class="field">
+          <label>Tipo de equipo</label>
+          <select class="eq-tipo"><option value="">—</option>${TIPOS_EQUIPO.map((o) => `<option ${o === sel ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>
+          <input type="text" class="eq-otro other-input" placeholder="Especificar (opcional)" value="${inList ? '' : esc(v)}" ${sel === 'Otros' ? '' : 'hidden'}>
+        </div>
+        <div class="field">
+          <label>Cantidad</label>
+          <div class="stepper">
+            <button type="button" class="eq-minus" aria-label="Restar">−</button>
+            <input type="number" class="eq-cant" min="1" step="1" inputmode="numeric" value="${qty(q)}">
+            <button type="button" class="eq-plus" aria-label="Sumar">＋</button>
+          </div>
+        </div>
+        <div class="field"><label>Observaciones</label><input type="text" class="eq-obs" value="${esc(q.observaciones)}" autocomplete="off"></div>
+        <button type="button" class="linkbtn eq-del">Quitar este equipo</button>`;
+      const s = $('.eq-tipo', div), o = $('.eq-otro', div), c = $('.eq-cant', div);
+      s.onchange = () => { o.hidden = s.value !== 'Otros'; if (!o.hidden) o.focus(); };
+      $('.eq-minus', div).onclick = () => { c.value = Math.max(1, (parseInt(c.value, 10) || 1) - 1); state.dirty = true; };
+      $('.eq-plus', div).onclick = () => { c.value = (parseInt(c.value, 10) || 0) + 1; state.dirty = true; };
+      $('.eq-del', div).onclick = async () => {
+        const filled = s.value || clean($('.eq-obs', div).value);
+        if (filled && !(await confirmar('Quitar equipo adicional', '<p>¿Quitar este equipo del establecimiento? Se aplicará al pulsar Guardar.</p>', 'Quitar'))) return;
+        div.remove(); state.dirty = true;
+      };
+      eqBox.appendChild(div);
+      return div;
+    }
+    equiposDe(e).forEach(equipoRow);
+    $('#btn-add-equipo').onclick = () => { const d = equipoRow({}); state.dirty = true; $('.eq-tipo', d).focus(); };
+    if (focoEquipo) {
+      const d = equipoRow({});
+      setTimeout(() => { $('#card-equipos').scrollIntoView({ block: 'start' }); $('.eq-tipo', d).focus(); }, 50);
+    }
 
     const gpsInfo = $('#gps-info');
     function showGps() {
@@ -507,6 +583,17 @@
         fechaVisita: $('#f-fechaVisita').value,
         empresa: clean($('#f-empresa').value),
         observaciones: clean($('#f-observaciones').value),
+        cantidadExtintores: (() => { const v = parseInt(cantIn.value, 10); return Number.isFinite(v) && v >= 0 ? v : null; })(),
+        equipos: $$('.equipo-row', eqBox).map((d) => {
+          const t = $('.eq-tipo', d).value;
+          const n = parseInt($('.eq-cant', d).value, 10);
+          return {
+            id: d.dataset.id,
+            tipo: t === 'Otros' ? (clean($('.eq-otro', d).value) || 'Otros') : t,
+            cantidad: Number.isFinite(n) && n > 0 ? n : 1,
+            observaciones: clean($('.eq-obs', d).value),
+          };
+        }).filter((q) => q.tipo || q.observaciones),
         actualizado: nowISO(),
       });
       if (!rec.creado) rec.creado = rec.actualizado;
@@ -534,7 +621,10 @@
       .sort((a, b) => (a.creado || '').localeCompare(b.creado || ''));
     const fotosAll = await DB.byIndex('fotos', 'establecimientoId', id);
     const fotosEst = fotosAll.filter((f) => f.ownerId === id);
-    const total = exts.reduce((s, x) => s + qty(x), 0);
+    const total = totalExtEst(e, exts);
+    const det = detalladas(exts);
+    const anot = cantidadAnotada(e);
+    const eqs = equiposDe(e);
     const mapa = e.lat != null && e.lng != null
       ? `<a href="https://www.google.com/maps?q=${e.lat},${e.lng}" target="_blank" rel="noopener noreferrer">${Number(e.lat).toFixed(5)}, ${Number(e.lng).toFixed(5)}</a>` : '';
     const row = (k, v) => (v ? `<dt>${k}</dt><dd>${v}</dd>` : '');
@@ -553,13 +643,21 @@
           ${row('Dirección', esc(e.direccion))}
           ${row('GPS', mapa)}
           ${row('Empresa', esc(e.empresa))}
+          ${row('Cantidad', anot == null ? '' : `<b id="det-cantidad">${anot}</b> extintores`)}
           ${row('Observaciones', esc(e.observaciones).replace(/\n/g, '<br>'))}
         </dl>
       </div>
 
-      <div class="section-title"><span>Extintores (${total})</span></div>
+      <div class="section-title"><span id="det-total">Extintores (${total})</span></div>
+      ${anot != null && det < anot ? `<p class="hint" id="det-pendientes" style="margin-top:-4px">${det} de ${anot} detallados por modelo.</p>` : ''}
       <a class="btn btn-primary" href="#/est/${e.id}/extintor" id="btn-add-ext">＋ Añadir extintor</a>
       <div id="ext-list" style="margin-top:12px"></div>
+
+      <div class="section-title"><span>Equipo adicional (${eqs.length})</span></div>
+      <div class="card" id="det-equipos">
+        ${eqs.length ? `<ul class="list eq-list">${eqs.map((q) => `<li><b>${qty(q)}×</b> ${esc(q.tipo || 'Equipo')}${q.observaciones ? ` <span class="muted">· ${esc(q.observaciones)}</span>` : ''}</li>`).join('')}</ul>` : '<div class="muted">Sin equipo adicional registrado.</div>'}
+        <a class="btn btn-light" href="#/est/${e.id}/editar/equipo" id="btn-add-eq" style="margin-top:10px">＋ Añadir equipo adicional</a>
+      </div>
 
       <div class="section-title"><span>Fotografías del establecimiento</span></div>
       <div class="card" id="est-photos"></div>
@@ -733,6 +831,7 @@
     { k: 'modelo', label: 'Modelo', nivel: 'ext' },
     { k: 'tipo', label: 'Tipo de extintor', nivel: 'ext' },
     { k: 'capacidad', label: 'Capacidad', nivel: 'ext' },
+    { k: 'equipo', label: 'Equipo adicional', nivel: 'equipo' },
   ];
 
   function filtrar(data, f) {
@@ -743,6 +842,7 @@
       const exts = data.byEst.get(e.id) || [];
       if (f.localidad && norm(e.localidad) !== norm(f.localidad)) return;
       if (f.empresa && !empresasDe(e, exts).some((x) => norm(x) === norm(f.empresa))) return;
+      if (f.equipo && !equiposDe(e).some((q) => norm(q.tipo) === norm(f.equipo))) return;
       let matching = exts;
       if (extFilters.length) {
         matching = exts.filter((x) => extFilters.every((d) => norm(x[d.k]) === norm(f[d.k])));
@@ -751,6 +851,7 @@
       if (q) {
         const hay = [e.nombre, e.direccion, e.localidad, e.empresa, e.tipo, e.observaciones]
           .concat(...exts.map((x) => [x.marca, x.modelo, x.fabricante, x.empresa, x.eficacia]))
+          .concat(...equiposDe(e).map((q) => [q.tipo, q.observaciones]))
           .map(norm).join(' | ');
         if (!q.split(' ').every((w) => hay.includes(w))) return;
       }
@@ -770,6 +871,7 @@
       modelo: distinct(data.exts.map((x) => x.modelo)),
       tipo: distinct(data.exts.map((x) => x.tipo)),
       capacidad: distinct(data.exts.map((x) => x.capacidad)),
+      equipo: distinct([].concat(...data.ests.map((e) => equiposDe(e).map((q) => q.tipo)))),
     };
     const activos = FILTROS.filter((d) => f[d.k]).length;
     view.innerHTML = `
@@ -793,7 +895,7 @@
 
     function draw() {
       const res = filtrar(data, f);
-      const nExt = res.reduce((s, r) => s + r.matching.reduce((a, x) => a + qty(x), 0), 0);
+      const nExt = res.reduce((s, r) => s + (r.filteredExt ? detalladas(r.matching) : totalExtEst(r.e, r.exts)), 0);
       $('#result-count').textContent = `${plural(res.length, 'establecimiento', 'establecimientos')} · ${plural(nExt, 'extintor', 'extintores')}`;
       $('#results').innerHTML = res.length
         ? res.map((r) => estItem(r.e, r.exts, r.filteredExt
@@ -838,7 +940,7 @@
   async function vStats() {
     setHeader('Estadísticas'); setNav('estadisticas');
     const data = await loadAll();
-    const totalExt = data.exts.reduce((s, x) => s + qty(x), 0);
+    const totalExt = data.ests.reduce((s, e) => s + totalExtEst(e, data.byEst.get(e.id)), 0);
     const w = qty;
 
     // Empresas: establecimientos donde aparece y extintores que mantiene
@@ -856,6 +958,8 @@
       const exts = data.byEst.get(e.id) || [];
       empresasDe(e, exts).forEach((n) => addEmp(n, 'est', e.id));
       exts.forEach((x) => addEmp(x.empresa || e.empresa, 'ext', qty(x)));
+      const sinDetallar = totalExtEst(e, exts) - detalladas(exts);
+      if (sinDetallar > 0) addEmp(e.empresa, 'ext', sinDetallar);
     });
     const empRows = Array.from(emp.values()).sort((a, b) => b.est.size - a.est.size || b.ext - a.ext || a.label.localeCompare(b.label, 'es'));
 
@@ -867,10 +971,20 @@
       if (!loc.has(k)) loc.set(k, { label: locCanon.get(k) || c, est: 0, ext: 0 });
       const r = loc.get(k);
       r.est += 1;
-      r.ext += (data.byEst.get(e.id) || []).reduce((s, x) => s + qty(x), 0);
+      r.ext += totalExtEst(e, data.byEst.get(e.id));
     });
     const locRows = Array.from(loc.values()).sort((a, b) => b.est - a.est || b.ext - a.ext);
 
+    const eqMap = new Map();
+    data.ests.forEach((e) => equiposDe(e).forEach((q) => {
+      const c = clean(q.tipo) || 'Sin tipo';
+      const k = norm(c);
+      if (!eqMap.has(k)) eqMap.set(k, { label: c, est: new Set(), n: 0 });
+      eqMap.get(k).est.add(e.id);
+      eqMap.get(k).n += qty(q);
+    }));
+    const eqRows = Array.from(eqMap.values()).sort((a, b) => b.est.size - a.est.size || b.n - a.n);
+    const sinDet = totalExt - detalladas(data.exts);
     const modeloLabel = (x) => (x.modelo ? (x.marca ? `${x.marca} ${x.modelo}` : x.modelo) : '');
 
     view.innerHTML = `
@@ -893,7 +1007,13 @@
           ${locRows.map((r) => `<tr><td>${esc(r.label)}</td><td class="num">${r.est}</td><td class="num">${r.ext}</td></tr>`).join('')}
         </tbody></table>` : '<div class="muted">Sin datos todavía.</div>'}
       </div>
+      <div class="card" id="st-equipos"><h2>Equipo adicional</h2>
+        ${eqRows.length ? `<table class="table"><thead><tr><th>Equipo</th><th class="num">Estab.</th><th class="num">Unid.</th></tr></thead><tbody>
+          ${eqRows.map((r) => `<tr><td>${esc(r.label)}</td><td class="num">${r.est.size}</td><td class="num">${r.n}</td></tr>`).join('')}
+        </tbody></table>` : '<div class="muted">Sin datos todavía.</div>'}
+      </div>
       ${bars('Tipos de negocio', contar(data.ests, (e) => e.tipo), 'Establecimientos', 'st-negocios')}
+      ${sinDet ? `<p class="hint">${sinDet} extintores están anotados solo como CANTIDAD (sin modelo): cuentan en los totales, empresas y localidades, pero no en marcas, modelos, tipos ni capacidades.</p>` : ''}
     `;
   }
 
@@ -911,12 +1031,14 @@
     fotos.forEach((f) => nFotos.set(f.ownerId, (nFotos.get(f.ownerId) || 0) + 1));
     const head = ['ID establecimiento', 'Establecimiento', 'Tipo de negocio', 'Dirección', 'Localidad', 'Latitud', 'Longitud',
       'Fecha de visita', 'Empresa (establecimiento)', 'Observaciones establecimiento', 'Fotos establecimiento',
+      'Cantidad total de extintores (establecimiento)', 'Equipo adicional',
       'Tipo de extintor', 'Capacidad', 'Marca', 'Modelo', 'Eficacia', 'Cantidad', 'Fabricante', 'Empresa (extintor)',
       'Fecha de fabricación', 'Observaciones extintor', 'Fotos extintor'];
     const rows = [head];
     sortEsts(data.ests).forEach((e) => {
       const base = [e.id, e.nombre, e.tipo, e.direccion, e.localidad, decimalES(e.lat), decimalES(e.lng),
-        fmtFecha(e.fechaVisita), e.empresa, e.observaciones, nFotos.get(e.id) || 0];
+        fmtFecha(e.fechaVisita), e.empresa, e.observaciones, nFotos.get(e.id) || 0,
+        totalExtEst(e, data.byEst.get(e.id)), equiposTexto(e)];
       const exts = (data.byEst.get(e.id) || []).sort((a, b) => (a.creado || '').localeCompare(b.creado || ''));
       if (!exts.length) rows.push(base.concat(['', '', '', '', '', '', '', '', '', '', '']));
       exts.forEach((x) => rows.push(base.concat([x.tipo, x.capacidad, x.marca, x.modelo, x.eficacia, qty(x),
@@ -1119,6 +1241,7 @@
     [/^#\/copias$/, () => vCopias()],
     [/^#\/est\/([\w-]+)$/, (m) => vEstDetail(m[1])],
     [/^#\/est\/([\w-]+)\/editar$/, (m) => vEstForm(m[1])],
+    [/^#\/est\/([\w-]+)\/editar\/equipo$/, (m) => vEstForm(m[1], true)],
     [/^#\/est\/([\w-]+)\/extintor$/, (m) => vExtForm(null, m[1])],
     [/^#\/ext\/([\w-]+)$/, (m) => vExtForm(m[1])],
   ];

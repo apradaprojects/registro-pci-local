@@ -3,7 +3,7 @@
  * archivos nuevos y mostrará el aviso "Actualizar". Los datos (IndexedDB)
  * no se tocan nunca desde aquí.
  */
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const CACHE = 'registro-pci-' + VERSION;
 const ASSETS = [
   './',

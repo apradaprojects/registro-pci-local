@@ -2,7 +2,7 @@
 
 Aplicación privada para registrar los extintores de los establecimientos que visitas. Funciona sin conexión, guarda todo en tu teléfono y no envía datos a ningún servidor.
 
-Versión 1.0.0 · Aprada Projects LLC
+Versión 1.1.0 · Aprada Projects LLC
 
 **Dirección de la app:** https://apradaprojects.github.io/registro-pci-local/ (ya publicada; puedes saltar al punto 3).
 
@@ -47,6 +47,8 @@ Alternativa: **Netlify Drop** (app.netlify.com/drop). Arrastras la carpeta y te 
 ## 4. Uso diario
 
 - **＋ NUEVO ESTABLECIMIENTO**: rellena solo lo que veas. Ningún campo es obligatorio y puedes completar el registro más tarde con **Editar**.
+- **CANTIDAD de extintores**: en la ficha del establecimiento anota con **＋ / −** cuántos extintores tiene el local en total, aunque no tengas tiempo de detallar los modelos. Si luego detallas modelos, la app te indica cuántos faltan (p. ej. «2 de 6 detallados por modelo»). En los totales cuenta siempre la cifra mayor.
+- **EQUIPO ADICIONAL**: otros sistemas de protección (BIE, rociadores, extinción automática en cocina, mantas ignífugas, detección, hidrantes…) con su cantidad y observaciones. Se añade desde la ficha con **＋ Añadir equipo adicional**. Aparece en filtros, estadísticas, CSV y copias.
 - Dentro del establecimiento, **＋ Añadir extintor** registra cada modelo distinto con su cantidad. «Guardar y añadir otro» sirve para encadenar varios modelos.
 - **Fotos**: «Cámara» abre la cámara y «Galería» permite elegir imágenes. Se reducen automáticamente (unos 100 a 300 KB cada una) para no llenar el teléfono. Toca una foto para verla en grande o eliminarla.
 - Marca, modelo, empresa y localidad sugieren lo que ya has escrito antes, para ir más rápido y no duplicar nombres.
