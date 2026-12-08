@@ -4,6 +4,10 @@ Aplicación privada para registrar los extintores de los establecimientos que vi
 
 Versión 1.0.0 · Aprada Projects LLC
 
+**Dirección de la app:** https://apradaprojects.github.io/registro-pci-local/ (ya publicada; puedes saltar al punto 3).
+
+Nota técnica: GitHub Pages publica la rama `gh-pages`. Al actualizar, hay que subir los cambios a `main` y a `gh-pages`.
+
 ---
 
 ## 1. Qué contiene la carpeta
